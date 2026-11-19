@@ -203,6 +203,14 @@ static bool active_object_is_drag_adjust_widget(void) {
     }
     return false;
 }
+/* Called by a widget that starts its own drag part-way through a press (a held
+ * settings row being reordered): from here to release, the swipe-back and
+ * swipe-to-player detectors leave this press alone, exactly as they do for a
+ * slider. The latch is cleared on release like any other press ownership. */
+void gui_shell_claim_press_for_drag(void) {
+    drag_adjust_press_owned = true;
+}
+
 bool active_press_is_over_drag_adjust_widget(void) {
     return drag_adjust_press_owned || active_object_is_drag_adjust_widget();
 }

@@ -12,6 +12,7 @@ static lua_Integer plugin_list_next_handle = 1;
 plugin_settings_list_row_ref_t
     plugin_settings_list_rows[PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE][PLUGIN_SETTINGS_LIST_MAX_ROWS];
 int plugin_settings_list_row_counts[PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE];
+plugin_settings_list_reorder_ref_t plugin_settings_list_reorder[PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE];
 plugin_order_editor_callback_t plugin_order_editor_callback = { NULL, LUA_NOREF };
 
 /* Each items[] entry is either a plain string (today's original behavior,
@@ -306,12 +307,21 @@ static int l_plugin_show_settings_list(lua_State * L) {
 
     bool update_existing = false;
     bool has_preview = false;
+    int new_reorder_ref = LUA_NOREF;
     bool has_dashboard = false;
     plugin_control_dashboard_options_t dashboard = {0};
     dashboard.accent_first = true;
     gui_lock_screen_options_t preview_options;
     if (!lua_isnoneornil(L, 3)) {
         luaL_checktype(L, 3, LUA_TTABLE);
+        lua_getfield(L, 3, "on_reorder");
+        if (!lua_isnil(L, -1)) {
+            luaL_checktype(L, -1, LUA_TFUNCTION);
+            lua_pushvalue(L, -1);
+            new_reorder_ref = luaL_ref(L, LUA_REGISTRYINDEX); /* pops the copy */
+        }
+        lua_pop(L, 1);
+
         lua_getfield(L, 3, "update");
         if (!lua_isnil(L, -1)) {
             luaL_checktype(L, -1, LUA_TBOOLEAN);
@@ -397,6 +407,7 @@ static int l_plugin_show_settings_list(lua_State * L) {
     static char label_bufs[PLUGIN_SETTINGS_LIST_MAX_ROWS][512];
     static bool wrap_labels[PLUGIN_SETTINGS_LIST_MAX_ROWS];
     static bool selected_rows[PLUGIN_SETTINGS_LIST_MAX_ROWS];
+    static bool draggable_rows[PLUGIN_SETTINGS_LIST_MAX_ROWS];
     static const char * labels[PLUGIN_SETTINGS_LIST_MAX_ROWS];
     static int row_types[PLUGIN_SETTINGS_LIST_MAX_ROWS];
     static bool toggle_initial[PLUGIN_SETTINGS_LIST_MAX_ROWS];
@@ -450,6 +461,14 @@ static int l_plugin_show_settings_list(lua_State * L) {
         lua_getfield(L, -1, "selected");
         if (!lua_isnil(L, -1)) luaL_checktype(L, -1, LUA_TBOOLEAN);
         selected_rows[count] = lua_toboolean(L, -1) != 0;
+        lua_pop(L, 1);
+
+        /* Only meaningful with an on_reorder handler on the list, and never
+         * for a slider (its own drag is the slider). */
+        lua_getfield(L, -1, "draggable");
+        if (!lua_isnil(L, -1)) luaL_checktype(L, -1, LUA_TBOOLEAN);
+        draggable_rows[count] = lua_toboolean(L, -1) != 0 && new_reorder_ref != LUA_NOREF &&
+                                row_type != PLUGIN_SETTINGS_ROW_SLIDER;
         lua_pop(L, 1);
 
         lua_getfield(L, -1, "label");
@@ -520,14 +539,20 @@ static int l_plugin_show_settings_list(lua_State * L) {
     }
 
     int slot = gui_plugin_show_settings_list(title, row_types, labels, toggle_initial, slider_min, slider_max,
-                                              slider_value, icon_paths, heights, widths, text_sizes, wrap_labels, selected_rows, count,
+                                              slider_value, icon_paths, heights, widths, text_sizes, wrap_labels, selected_rows, draggable_rows, count,
                                               update_existing, has_preview ? &preview_options : NULL,
                                               has_dashboard ? &dashboard : NULL);
     if (slot < 0 || slot >= PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE) {
         /* A failed native allocation did not take ownership of callbacks. */
         for (int i = 0; i < count; i++) luaL_unref(L, LUA_REGISTRYINDEX, new_refs[i]);
+        if (new_reorder_ref != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, new_reorder_ref);
         return 0;
     }
+
+    if (plugin_settings_list_reorder[slot].L)
+        luaL_unref(plugin_settings_list_reorder[slot].L, LUA_REGISTRYINDEX, plugin_settings_list_reorder[slot].ref);
+    plugin_settings_list_reorder[slot].L = (new_reorder_ref != LUA_NOREF) ? plugin_lua_main_state(L) : NULL;
+    plugin_settings_list_reorder[slot].ref = (new_reorder_ref != LUA_NOREF) ? new_reorder_ref : 0;
 
     /* Release whatever the reused slot held from its previous population
      * before overwriting -- see plugin_settings_list_rows[]'s own comment on
@@ -701,6 +726,16 @@ void plugin_manager_settings_list_toggled(int slot, int row, bool new_value) {
     if (!plugin_push_callback(L, ref)) return;
     lua_pushboolean(L, new_value);
     plugin_call_report(L, 1, false, "show_settings_list on_change error");
+}
+
+void plugin_manager_settings_list_reordered(int slot, int from_row, int to_row) {
+    if (slot < 0 || slot >= PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE) return;
+    plugin_settings_list_reorder_ref_t * r = &plugin_settings_list_reorder[slot];
+    if (!r->L) return;
+    if (!plugin_push_callback(r->L, r->ref)) return;
+    lua_pushinteger(r->L, from_row + 1);
+    lua_pushinteger(r->L, to_row + 1);
+    plugin_call_report(r->L, 2, false, "show_settings_list on_reorder error");
 }
 
 void plugin_manager_settings_list_slid(int slot, int row, int new_value) {

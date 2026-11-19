@@ -295,6 +295,12 @@ static void discard_failed_plugin_resources(lua_State * L, bool aborted) {
         while (plugin_settings_list_row_counts[slot] > 0 &&
                !plugin_settings_list_rows[slot][plugin_settings_list_row_counts[slot] - 1].L)
             plugin_settings_list_row_counts[slot]--;
+        plugin_settings_list_reorder_ref_t * reorder = &plugin_settings_list_reorder[slot];
+        if (failed_load_owner_matches(reorder->L, L)) {
+            if (!aborted) luaL_unref(L, LUA_REGISTRYINDEX, reorder->ref);
+            reorder->L = NULL;
+            reorder->ref = 0;
+        }
     }
 
     if (failed_load_owner_matches(pending_text_input_L, L)) {
@@ -666,6 +672,7 @@ void plugin_manager_deinit(void) {
     memset(plugin_list_callbacks, 0, sizeof(plugin_list_callbacks));
     memset(plugin_settings_list_rows, 0, sizeof(plugin_settings_list_rows));
     memset(plugin_settings_list_row_counts, 0, sizeof(plugin_settings_list_row_counts));
+    memset(plugin_settings_list_reorder, 0, sizeof(plugin_settings_list_reorder));
     memset(plugin_event_subscriber_count, 0, sizeof(plugin_event_subscriber_count));
     plugin_output_snapshot_valid = false;
 }

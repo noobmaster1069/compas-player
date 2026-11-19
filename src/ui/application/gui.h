@@ -126,7 +126,7 @@ int gui_plugin_show_settings_list(const char * title, const int * row_types, con
                                    const bool * toggle_initial, const int * slider_min, const int * slider_max,
                                    const int * slider_value, const char * const * icon_paths, const int32_t * heights,
                                    const int32_t * widths, const char * const * text_sizes,
-                                   const bool * wrap_labels, const bool * selected_rows, int count, bool update_existing,
+                                   const bool * wrap_labels, const bool * selected_rows, const bool * draggable_rows, int count, bool update_existing,
                                    const gui_lock_screen_options_t * preview,
                                    const struct plugin_control_dashboard_options * dashboard);
 

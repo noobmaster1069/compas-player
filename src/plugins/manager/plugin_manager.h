@@ -412,6 +412,9 @@ void plugin_manager_settings_list_toggled(int slot, int row, bool new_value);
  * the slider's new integer value. Fired once on release, not on every drag
  * tick -- see gui.c's plugin_settings_slider_event_cb()'s own comment. */
 void plugin_manager_settings_list_slid(int slot, int row, int new_value);
+/* A draggable row was held, dragged and dropped. Both indices are 0-based rows
+ * of the list as last shown; `to_row` is the row whose place it now takes. */
+void plugin_manager_settings_list_reordered(int slot, int from_row, int to_row);
 void plugin_manager_order_editor_changed(int slot, const char * const * keys,
                                          const char * const * labels, const bool * visible, int count);
 void plugin_manager_order_editor_closed(int slot);

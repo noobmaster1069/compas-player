@@ -85,6 +85,7 @@ void gui_shell_refresh_quick_drawer_volume_visibility(void);
  * customization. Safe before the drawer is built. */
 void gui_shell_apply_customization(void);
 void register_swipe_dead_zone(lv_obj_t * obj);
+void gui_shell_claim_press_for_drag(void);
 void unregister_swipe_dead_zone(lv_obj_t * obj);
 /* For gui_reload.c's in-process UI reload -- see its own comment. Must run
  * before any screen's sliders are actually deleted. */

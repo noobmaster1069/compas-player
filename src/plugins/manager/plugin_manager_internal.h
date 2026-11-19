@@ -185,6 +185,15 @@ typedef struct {
     int callback_ref; /* on_select for a "row" row, on_change for "toggle"/"slider" */
 } plugin_settings_list_row_ref_t;
 
+/* The list-level on_reorder handler of each settings-list pool slot (see the
+ * `draggable` row option and the `on_reorder` list option of
+ * plugin.show_settings_list()). Same lifecycle as the row refs: replaced, with
+ * the old one unref'd, whenever the slot is shown again. L == NULL: none. */
+typedef struct {
+    lua_State * L;
+    int ref;
+} plugin_settings_list_reorder_ref_t;
+
 typedef struct {
     lua_State * L;
     int callback_ref;
@@ -331,6 +340,7 @@ extern const luaL_Reg plugin_registries_funcs[];
 extern plugin_list_callback_t plugin_list_callbacks[PLUGIN_LIST_SCREEN_POOL_SIZE];
 extern plugin_settings_list_row_ref_t plugin_settings_list_rows[PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE][PLUGIN_SETTINGS_LIST_MAX_ROWS];
 extern int plugin_settings_list_row_counts[PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE];
+extern plugin_settings_list_reorder_ref_t plugin_settings_list_reorder[PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE];
 extern plugin_order_editor_callback_t plugin_order_editor_callback;
 extern const luaL_Reg plugin_list_screens_funcs[];
 
