@@ -572,7 +572,7 @@ void arm_next_track_for_audio(int index) {
     uint64_t revision = 0;
     const char *next_path = player_queue_model_note_next_armed(
         current_settings.play_mode, index, &next_index, &revision);
-    if (next_index < 0) {
+    if (next_index < 0 || gui_player_get_stop_after_current()) {
         armed_next_path[0] = '\0';
         audio_set_next_track(NULL, false, 0.0, false, 0.0);
         return;

@@ -603,6 +603,22 @@ static void physical_button_power_menu(void) {
     } else start_power_off_countdown();
 }
 
+/* Button Mapping action "Stop after this song": toggles it on or off. Works
+ * with the screen off too, but the toast only shows once the screen is on. */
+static void physical_button_stop_after_song(void) {
+    if (gui_player_get_stop_after_current()) {
+        gui_player_set_stop_after_current(false);
+        show_info_toast(TR("Stop after this song cancelled"));
+        return;
+    }
+    if (!gui_player_has_active_track() || !(audio_is_playing() || audio_is_paused())) {
+        show_info_toast(TR("Nothing is playing"));
+        return;
+    }
+    gui_player_set_stop_after_current(true);
+    show_info_toast(TR("Will stop after this song"));
+}
+
 static void physical_button_volume_step(button_mapping_action_t action, unsigned count) {
     int delta = (int)count * (action == BUTTON_MAPPING_ACTION_VOLUME_UP ? 1 : -1);
     /* Bluetooth accessories can change the effective audio volume
@@ -624,6 +640,7 @@ static bool physical_button_dispatch(button_mapping_action_t action,
         case BUTTON_MAPPING_ACTION_SCREEN_TOGGLE: physical_button_screen_toggle(); break;
         case BUTTON_MAPPING_ACTION_POWER_MENU: physical_button_power_menu(); break;
         case BUTTON_MAPPING_ACTION_PLAY_PAUSE: if (!gui_player_transport_button(0)) toggle_play_pause(); break;
+        case BUTTON_MAPPING_ACTION_STOP_AFTER_SONG: physical_button_stop_after_song(); break;
         case BUTTON_MAPPING_ACTION_NEXT: if (!gui_player_transport_button(1)) gui_player_step_manual(1); break;
         case BUTTON_MAPPING_ACTION_PREVIOUS: if (!gui_player_transport_button(-1)) gui_player_step_manual(-1); break;
         case BUTTON_MAPPING_ACTION_SEEK_FORWARD:

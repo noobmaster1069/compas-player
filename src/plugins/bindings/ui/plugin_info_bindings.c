@@ -29,7 +29,7 @@ static const char * const plugin_capabilities[] = {
     "ui.list_update", "ui.list_scroll_reset", "ui.text_view_images", "ui.list_wrap", "ui.settings_list_wrap", "ui.order_editor", "playback.transport_skip",
     "ui.player_layout_xml", "storage.secrets_get", "playback.progress",
     "playback.format", "playback.output_info", "playback.silent_volume", "audio.peq.transient",
-    "playback.output_events", "playback.settings", "playback.ab_loop", "playback.ab_switch", "playback.http_seek",
+    "playback.stop_after_current", "playback.output_events", "playback.settings", "playback.ab_loop", "playback.ab_switch", "playback.http_seek",
     "audio.peq.state", "library.track_metadata", "playback.transient_volume",
     "ui.player_actions", "ui.player_layout_restore", "ui.now_playing.set_image", "ui.now_playing.set_text",
     "filesystem.file_ops", "ui.file_manager", "ui.player_menu", "ui.more_menu", "ui.file_picker", "ui.color_picker",

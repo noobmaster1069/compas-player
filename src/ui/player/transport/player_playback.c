@@ -120,11 +120,49 @@ bool gui_player_transport_button(int direction) {
     return true;
 }
 
+/* "Stop after this song": set from a Button Mapping action or the plugin API.
+ * While set, nothing is armed after the current song (see
+ * arm_next_track_for_audio()), so the audio thread plays the song to its true
+ * end instead of crossfading or going gapless into the next one, and
+ * gui_player_handle_track_finished() then stops and waits for Play with the
+ * next song lined up. It clears itself when that stop happens, or when the
+ * user picks a different song or album from a list. Skipping with Next/Prev
+ * leaves it set, so it then applies to the song now playing. */
+static bool stop_after_current = false;
+
+bool gui_player_get_stop_after_current(void) {
+    return stop_after_current;
+}
+
+void gui_player_clear_stop_after_current(void) {
+    if (!stop_after_current) return;
+    stop_after_current = false;
+    plugin_manager_notify_stop_after_changed(false);
+}
+
+void gui_player_set_stop_after_current(bool enabled) {
+    if (stop_after_current == enabled) return;
+    stop_after_current = enabled;
+    /* The audio thread may already have the next song armed for a gapless or
+     * crossfade handoff. Re-arm for the current song so that it is either
+     * cleared (turning this on) or restored (turning it off). */
+    if (player_queue_model_current() >= 0 && !deferred_resume_pending && gui_player_has_active_track()) {
+        arm_next_track_for_audio(player_queue_model_current());
+    }
+    plugin_manager_notify_stop_after_changed(enabled);
+}
+
 static void play_track_at_from_internal(int index, double start_seconds, bool push_nav, bool skip_airplay_disconnect) {
     if (index < 0 || index >= player_queue_model_count()) {
         clear_selection_metadata_seed();
         return;
     }
+
+    /* Starting playback from a fully idle player means any pending "stop after
+     * this song" is left over from something that has since stopped (a Stop
+     * from a plugin, a mode switch, and so on). */
+    if (stop_after_current && !audio_is_playing() && !audio_is_paused())
+        gui_player_clear_stop_after_current();
 
     if (!skip_airplay_disconnect && gui_network_airplay_disconnect_for_playback()) {
         airplay_resume.pending = true;
@@ -226,9 +264,20 @@ void on_track_auto_advanced(int index) {
         current_settings.last_position = 0.0;
     }
     settings_save_async(&current_settings);
+
+    /* Safety net: the request to stop came too late to cancel a handoff the
+     * audio thread had already committed to, so the next song is already
+     * playing. Pause it right away; Play resumes it. */
+    if (stop_after_current) {
+        gui_player_clear_stop_after_current();
+        if (audio_is_playing()) toggle_play_pause();
+        show_info_toast(TR("Stopped after this song"));
+    }
 }
 
 void play_track_at(int index) {
+    /* Picking a song from a list is a fresh start: drop a pending stop. */
+    gui_player_clear_stop_after_current();
     play_track_at_from(index, 0.0);
 }
 
@@ -461,6 +510,27 @@ void gui_player_handle_track_finished(void) {
     if (player_queue_model_current() < 0) return;
     reset_decoder_failure_tracking();
     int finished_index = compute_auto_advance_index(player_queue_model_current());
+    if (stop_after_current) {
+        /* The song the user asked to stop after just ended. Line up whatever
+         * comes next (Repeat One lines up the same song again), but wait for
+         * Play instead of starting it. */
+        gui_player_clear_stop_after_current();
+        if (finished_index >= 0) {
+            commit_auto_advance();
+            prepare_deferred_resume(finished_index, 0.0);
+            const char * next_path = playlist_path_at(finished_index);
+            if (next_path && next_path[0] && !remote_track_path_is_remote(next_path)) {
+                snprintf(current_settings.last_track, sizeof(current_settings.last_track), "%s", next_path);
+                current_settings.last_position = 0.0;
+                settings_save_async(&current_settings);
+            }
+        } else {
+            set_play_button_state(false);
+        }
+        plugin_manager_notify_stopped();
+        show_info_toast(TR("Stopped after this song"));
+        return;
+    }
     if (finished_index >= 0) {
         commit_auto_advance();
         play_track_at_from_internal(finished_index, 0.0, false, false);

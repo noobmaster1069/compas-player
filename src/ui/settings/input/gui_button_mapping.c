@@ -59,7 +59,7 @@ static const char * button_mapping_action_label(button_mapping_action_t action) 
         N_("Default (native behavior)"), N_("Play/pause"), N_("Next track"),
         N_("Previous track"), N_("Volume up"), N_("Volume down"),
         N_("Seek forward"), N_("Seek backward"), N_("Toggle screen"),
-        N_("Power menu"), N_("Do nothing")
+        N_("Power menu"), N_("Do nothing"), N_("Stop after this song")
     };
     if (action < BUTTON_MAPPING_ACTION_DEFAULT || action >= BUTTON_MAPPING_ACTION_COUNT)
         action = BUTTON_MAPPING_ACTION_DEFAULT;

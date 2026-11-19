@@ -204,6 +204,17 @@ static int l_plugin_toggle_pause(lua_State * L) {
     return 0;
 }
 
+static int l_plugin_set_stop_after_current(lua_State * L) {
+    luaL_checktype(L, 1, LUA_TBOOLEAN);
+    gui_player_set_stop_after_current(lua_toboolean(L, 1) != 0);
+    return 0;
+}
+
+static int l_plugin_get_stop_after_current(lua_State * L) {
+    lua_pushboolean(L, gui_player_get_stop_after_current());
+    return 1;
+}
+
 static int l_plugin_stop(lua_State * L) {
     (void) L;
     gui_plugin_stop();
@@ -677,6 +688,8 @@ const luaL_Reg plugin_playback_funcs[] = {
     { "get_track_metadata",         l_plugin_get_track_metadata },
     { "set_hw_volume_curve",       l_plugin_set_hw_volume_curve },
     { "toggle_pause",              l_plugin_toggle_pause },
+    { "set_stop_after_current",    l_plugin_set_stop_after_current },
+    { "get_stop_after_current",    l_plugin_get_stop_after_current },
     { "stop",                      l_plugin_stop },
     { "next_track",                l_plugin_next_track },
     { "prev_track",                l_plugin_prev_track },

@@ -433,6 +433,9 @@ void plugin_manager_notify_resumed(void);
 void plugin_manager_notify_stopped(void);
 void plugin_manager_notify_screen_woke(void);
 void plugin_manager_notify_queue_exhausted(int direction);
+/* Fired whenever "stop after this song" turns on or off (a button mapping,
+ * plugin.set_stop_after_current(), or the stop actually happening). */
+void plugin_manager_notify_stop_after_changed(bool enabled);
 void plugin_manager_notify_volume_changed(int percent);
 void plugin_manager_poll_battery(void);
 /* True if a live (not aborted) plugin listens for "network_changed". */

@@ -240,6 +240,15 @@ int gui_player_get_now_playing_track_number(void);
 
 void gui_player_handle_auto_advance(void);
 void gui_player_handle_track_finished(void);
+
+/* "Stop after this song": true while a stop at the end of the current song is
+ * pending. Setting it also re-arms the audio thread's next-song handoff so
+ * the stop is exact (no crossfade or gapless into the next song). It clears
+ * itself once the stop happens. */
+bool gui_player_get_stop_after_current(void);
+void gui_player_set_stop_after_current(bool enabled);
+/* Drops a pending stop (and notifies plugins) without re-arming. */
+void gui_player_clear_stop_after_current(void);
 void gui_player_handle_playback_error_ex(audio_error_t err, uint64_t err_generation);
 void gui_player_poll_confirmed_playback(void);
 /* Reconcile current/next waveform jobs independently of display refresh. */

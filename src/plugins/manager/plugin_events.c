@@ -373,6 +373,7 @@ static int l_plugin_on(lua_State * L) {
     else if (strcmp(event, "screenshot_saved") == 0) idx = PLUGIN_EVENT_SCREENSHOT_SAVED;
     else if (strcmp(event, "screenshot_failed") == 0) idx = PLUGIN_EVENT_SCREENSHOT_FAILED;
     else if (strcmp(event, "output_changed") == 0) idx = PLUGIN_EVENT_OUTPUT_CHANGED;
+    else if (strcmp(event, "stop_after_changed") == 0) idx = PLUGIN_EVENT_STOP_AFTER_CHANGED;
     else if (strcmp(event, "button_lock_changed") == 0) idx = PLUGIN_EVENT_BUTTON_LOCK_CHANGED;
     else if (strcmp(event, "remote_stream_needed") == 0) idx = PLUGIN_EVENT_REMOTE_STREAM_NEEDED;
     else if (strcmp(event, "network_changed") == 0) idx = PLUGIN_EVENT_NETWORK_CHANGED;
@@ -524,6 +525,14 @@ void plugin_manager_notify_queue_exhausted(int direction) {
     for (int i = 0; (sl = plugin_event_next(PLUGIN_EVENT_QUEUE_EXHAUSTED, &i)); ) {
         lua_pushnumber(sl, direction);
         plugin_call_report(sl, 1, false, "queue_exhausted handler error");
+    }
+}
+
+void plugin_manager_notify_stop_after_changed(bool enabled) {
+    lua_State * sl;
+    for (int i = 0; (sl = plugin_event_next(PLUGIN_EVENT_STOP_AFTER_CHANGED, &i)); ) {
+        lua_pushboolean(sl, enabled);
+        plugin_call_report(sl, 1, false, "stop_after_changed handler error");
     }
 }
 

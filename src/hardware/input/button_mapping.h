@@ -34,6 +34,8 @@ typedef enum {
     BUTTON_MAPPING_ACTION_SCREEN_TOGGLE,
     BUTTON_MAPPING_ACTION_POWER_MENU,
     BUTTON_MAPPING_ACTION_NONE,
+    /* Appended after NONE so saved numeric bindings keep their meaning. */
+    BUTTON_MAPPING_ACTION_STOP_AFTER_SONG,
     BUTTON_MAPPING_ACTION_COUNT
 } button_mapping_action_t;
 

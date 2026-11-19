@@ -187,6 +187,7 @@ void on_file_selected_at(char ** new_playlist, int count, int selected_index, do
         free(new_playlist);
         return;
     }
+    gui_player_clear_stop_after_current();
     free_playlist();
     player_queue_model_install_take(player_queue_install_new(new_playlist, count));
     queue_pin_sd_dir_if_needed();
