@@ -1114,7 +1114,18 @@ typedef struct {
     int32_t row_height;  /* 0 = default, ignored for a slider row */
     int32_t row_width;   /* 0 = default; supported by all row types */
     char text_size[8];   /* "" = this row type's own default -- see populate_plugin_settings_list_screen() */
+    bool selected;       /* draw the accent outline a plain list's `selected` uses */
 } plugin_settings_list_row_state_t;
+
+/* Same outline plugin_list_apply_selection() puts on a plain list's chosen row,
+ * so a settings list can mark a row (the one being moved, the current choice)
+ * without changing its layout. */
+static void plugin_settings_row_apply_selection(lv_obj_t * row_obj, bool selected) {
+    if (!selected) return;
+    lv_obj_set_style_outline_width(row_obj, 3, 0);
+    lv_obj_set_style_outline_color(row_obj, accent_lv_color(), 0);
+    lv_obj_set_style_outline_pad(row_obj, -3, 0);
+}
 
 static plugin_settings_list_row_state_t
     plugin_settings_list_row_state[PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE][PLUGIN_SETTINGS_LIST_MAX_ROWS];
@@ -1318,6 +1329,7 @@ static void populate_plugin_settings_list_screen(int slot) {
             lv_obj_align(label, LV_ALIGN_LEFT_MID, left, 0);
             int32_t label_width = pill_row_toggle_label_width(row_obj, label, lv_obj_get_child(row_obj, 1));
             configure_plugin_row_label(row_obj, label, label_width, st->wrap);
+            plugin_settings_row_apply_selection(row_obj, st->selected);
         } else if (st->type == PLUGIN_SETTINGS_ROW_SLIDER) {
             lv_obj_t * card = add_pill_slider_row(list, st->label, st->slider_min, st->slider_max, st->slider_value,
                                                    plugin_settings_slider_event_cb, packed, icon, text_size);
@@ -1325,6 +1337,7 @@ static void populate_plugin_settings_list_screen(int slot) {
             if (row_width < PILL_ROW_WIDTH_MIN) row_width = PILL_ROW_WIDTH_MIN;
             if (row_width > PILL_ROW_WIDTH_MAX) row_width = PILL_ROW_WIDTH_MAX;
             lv_obj_set_width(card, row_width);
+            plugin_settings_row_apply_selection(card, st->selected);
             if (plugin_settings_list_slider_card_count[slot] < PLUGIN_SETTINGS_LIST_MAX_SLIDERS) {
                 plugin_settings_list_slider_cards[slot][plugin_settings_list_slider_card_count[slot]++] = card;
             }
@@ -1341,6 +1354,7 @@ static void populate_plugin_settings_list_screen(int slot) {
             int32_t left = icon ? BOARD_SCALE_PX(96) : BOARD_SCALE_PX(24);
             lv_obj_align(label, LV_ALIGN_LEFT_MID, left, 0);
             configure_plugin_row_label(row_obj, label, row_width - left - BOARD_SCALE_PX(60), st->wrap);
+            plugin_settings_row_apply_selection(row_obj, st->selected);
         }
     }
 
@@ -1353,7 +1367,7 @@ int gui_plugin_show_settings_list(const char * title, const int * row_types, con
                                    const bool * toggle_initial, const int * slider_min, const int * slider_max,
                                    const int * slider_value, const char * const * icon_paths, const int32_t * heights,
                                    const int32_t * widths, const char * const * text_sizes,
-                                   const bool * wrap_labels, int count, bool update_existing,
+                                   const bool * wrap_labels, const bool * selected_rows, int count, bool update_existing,
                                    const gui_lock_screen_options_t * preview,
                                    const struct plugin_control_dashboard_options * dashboard) {
     const char * raw_title = title ? title : "";
@@ -1425,6 +1439,7 @@ int gui_plugin_show_settings_list(const char * title, const int * row_types, con
         plugin_settings_list_row_state_t * st = &plugin_settings_list_row_state[slot][i];
         st->type = row_types[i];
         st->wrap = wrap_labels && wrap_labels[i] && row_types[i] != PLUGIN_SETTINGS_ROW_SLIDER;
+        st->selected = selected_rows && selected_rows[i];
         snprintf(st->label, st->wrap ? sizeof(st->label) : 96, "%s", labels[i] ? labels[i] : "");
         st->toggle_value = toggle_initial[i];
         st->slider_min = slider_min[i];

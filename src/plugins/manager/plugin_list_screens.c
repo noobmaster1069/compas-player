@@ -396,6 +396,7 @@ static int l_plugin_show_settings_list(lua_State * L) {
 
     static char label_bufs[PLUGIN_SETTINGS_LIST_MAX_ROWS][512];
     static bool wrap_labels[PLUGIN_SETTINGS_LIST_MAX_ROWS];
+    static bool selected_rows[PLUGIN_SETTINGS_LIST_MAX_ROWS];
     static const char * labels[PLUGIN_SETTINGS_LIST_MAX_ROWS];
     static int row_types[PLUGIN_SETTINGS_LIST_MAX_ROWS];
     static bool toggle_initial[PLUGIN_SETTINGS_LIST_MAX_ROWS];
@@ -444,6 +445,11 @@ static int l_plugin_show_settings_list(lua_State * L) {
         lua_getfield(L, -1, "wrap");
         if (!lua_isnil(L, -1)) luaL_checktype(L, -1, LUA_TBOOLEAN);
         wrap_labels[count] = row_type != PLUGIN_SETTINGS_ROW_SLIDER && lua_toboolean(L, -1);
+        lua_pop(L, 1);
+
+        lua_getfield(L, -1, "selected");
+        if (!lua_isnil(L, -1)) luaL_checktype(L, -1, LUA_TBOOLEAN);
+        selected_rows[count] = lua_toboolean(L, -1) != 0;
         lua_pop(L, 1);
 
         lua_getfield(L, -1, "label");
@@ -514,7 +520,7 @@ static int l_plugin_show_settings_list(lua_State * L) {
     }
 
     int slot = gui_plugin_show_settings_list(title, row_types, labels, toggle_initial, slider_min, slider_max,
-                                              slider_value, icon_paths, heights, widths, text_sizes, wrap_labels, count,
+                                              slider_value, icon_paths, heights, widths, text_sizes, wrap_labels, selected_rows, count,
                                               update_existing, has_preview ? &preview_options : NULL,
                                               has_dashboard ? &dashboard : NULL);
     if (slot < 0 || slot >= PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE) {

@@ -204,6 +204,22 @@ static int l_plugin_toggle_pause(lua_State * L) {
     return 0;
 }
 
+static int l_plugin_open_screen(lua_State * L) {
+    const char * key = luaL_checkstring(L, 1);
+    if (!gui_open_native_screen(key)) {
+        luaL_Buffer valid;
+        luaL_buffinit(L, &valid);
+        for (int k = 0; k < HOME_LAYOUT_TILE_COUNT; k++) {
+            if (k > 0) luaL_addstring(&valid, ", ");
+            luaL_addstring(&valid, home_layout_tile_keys[k]);
+        }
+        luaL_pushresult(&valid);
+        return luaL_error(L, "plugin.open_screen: unknown screen '%s' (expected one of: %s)", key,
+                          lua_tostring(L, -1));
+    }
+    return 0;
+}
+
 static int l_plugin_set_stop_after_current(lua_State * L) {
     luaL_checktype(L, 1, LUA_TBOOLEAN);
     gui_player_set_stop_after_current(lua_toboolean(L, 1) != 0);
@@ -688,6 +704,7 @@ const luaL_Reg plugin_playback_funcs[] = {
     { "get_track_metadata",         l_plugin_get_track_metadata },
     { "set_hw_volume_curve",       l_plugin_set_hw_volume_curve },
     { "toggle_pause",              l_plugin_toggle_pause },
+    { "open_screen",               l_plugin_open_screen },
     { "set_stop_after_current",    l_plugin_set_stop_after_current },
     { "get_stop_after_current",    l_plugin_get_stop_after_current },
     { "stop",                      l_plugin_stop },

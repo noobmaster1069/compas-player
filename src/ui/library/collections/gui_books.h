@@ -12,5 +12,6 @@ void gui_books_rescan(void);
 void gui_books_refresh_visible(void);
 lv_obj_t * gui_books_get_screen(void);
 void gui_books_home_tile_cb(lv_event_t * e);
+void gui_books_open_home(void);
 
 #endif /* GUI_BOOKS_H */

@@ -421,9 +421,13 @@ static lv_obj_t * build_books_screen(void) {
     return scr;
 }
 
+void gui_books_open_home(void) {
+    nav_push(books_screen);
+}
+
 void gui_books_home_tile_cb(lv_event_t * e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-    nav_push(books_screen);
+    gui_books_open_home();
 }
 
 

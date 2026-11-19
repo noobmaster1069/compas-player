@@ -126,7 +126,7 @@ int gui_plugin_show_settings_list(const char * title, const int * row_types, con
                                    const bool * toggle_initial, const int * slider_min, const int * slider_max,
                                    const int * slider_value, const char * const * icon_paths, const int32_t * heights,
                                    const int32_t * widths, const char * const * text_sizes,
-                                   const bool * wrap_labels, int count, bool update_existing,
+                                   const bool * wrap_labels, const bool * selected_rows, int count, bool update_existing,
                                    const gui_lock_screen_options_t * preview,
                                    const struct plugin_control_dashboard_options * dashboard);
 
@@ -178,6 +178,11 @@ void gui_plugin_set_home_layout(const home_layout_config_t * config);
  * plugin.refresh_theme() does not call this, rebuilding Home from whatever
  * is currently configured. */
 void gui_plugin_reset_home_layout(void);
+
+/* Opens a native screen by Home tile key ("music", "stream_media", "wireless",
+ * "books", "settings", "dac", "subsonic"), as tapping that tile does.
+ * False if the key is unknown. Backs plugin.open_screen(). */
+bool gui_open_native_screen(const char * key);
 void gui_plugin_set_launcher_layout(const launcher_layout_config_t * config);
 void gui_plugin_reset_launcher_layout(void);
 void gui_plugin_set_player_layout(const player_layout_config_t * config);

@@ -371,9 +371,13 @@ static lv_obj_t * build_subsonic_entry_screen(void) {
     return scr;
 }
 
+void gui_subsonic_open_home(void) {
+    nav_push(subsonic_entry_screen);
+}
+
 void subsonic_tile_cb(lv_event_t * e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
-    nav_push(subsonic_entry_screen);
+    gui_subsonic_open_home();
 }
 
 

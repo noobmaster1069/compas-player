@@ -39,6 +39,7 @@ bool gui_subsonic_open_song_group(const char * path, bool album);
 extern subsonic_stream_song_meta_t * subsonic_stream_meta;
 extern int subsonic_stream_meta_count;
 extern void subsonic_tile_cb(lv_event_t * e);
+extern void gui_subsonic_open_home(void);
 
 void poll_subsonic_download(void);
 void poll_subsonic_library_download(void);

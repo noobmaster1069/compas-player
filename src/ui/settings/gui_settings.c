@@ -4,6 +4,8 @@
 #include "input/gui_button_mapping.h"
 #include "../player/settings/gui_equalizer.h"
 #include "../home/gui_home.h"
+#include "../library/collections/gui_books.h"
+#include "../network/subsonic/gui_subsonic.h"
 #include "../updates/gui_updates.h"
 #include "../appearance/gui_accent.h"
 #include "../appearance/fonts/gui_custom_font.h"
@@ -165,6 +167,28 @@ static void stream_media_tile_cb(lv_event_t * e) {
 static void settings_tile_cb(lv_event_t * e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
     nav_push(settings_screen);
+}
+
+/* Opens a native Home screen by its tile key, exactly as tapping that tile
+ * would (plugin.open_screen()). Returns false for a key that isn't one of
+ * home_layout_tile_keys[]. Keep the cases in the same order as that array. */
+bool gui_open_native_screen(const char * key) {
+    if (!key) return false;
+    for (int i = 0; i < HOME_LAYOUT_TILE_COUNT; i++) {
+        if (strcmp(key, home_layout_tile_keys[i]) != 0) continue;
+        switch (i) {
+            case 0: nav_push(gui_library_get_music_screen()); break;
+            case 1: nav_push(stream_media_screen); break;
+            case 2: nav_push(gui_network_get_wireless_screen()); break;
+            case 3: gui_books_open_home(); break;
+            case 4: nav_push(settings_screen); break;
+            case 5: nav_push(gui_shell_get_dac_home_screen()); break;
+            case 6: gui_subsonic_open_home(); break;
+            default: return false;
+        }
+        return true;
+    }
+    return false;
 }
 
 /* ---- DAC home screen -- direct shortcut to enabling USB DAC or Bluetooth
