@@ -1,0 +1,55 @@
+# Executables and generated build outputs.
+/build*/
+/compas_*
+/selector_sim*
+/compile_commands.json
+/compile_flags.txt
+*.o
+*.a
+*.d
+__pycache__/
+*.py[cod]
+
+# Automatically fetched build dependencies.
+/alac/
+/cJSON/
+/dbus/
+/dr_libs/
+/faad2/
+/jpeg/
+/libexecinfo/
+/libogg/
+/lua/
+/lvgl/
+/mbedtls/
+/opus/
+/opusfile/
+/tinyalsa/
+/third_party/libwavpack/
+/third_party/libsndfile/
+/toolchains/
+
+# Local working data and non-build resources.
+/AGENTS.md
+/CLAUDE.md
+/.agents/
+/.claude/
+/.compas/
+/assets/
+/docs/
+/tests/
+/Screenshots/
+/scratch/
+/work/
+/local/
+/reports/
+/research_notes/
+/tools/
+/music/
+
+# Build variant stamps (Makefile BUILD_VARIANT)
+.compas_player_*.variant
+
+# Tests are local only.
+/scripts/tests/
+src/**/tests/
