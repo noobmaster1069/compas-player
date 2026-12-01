@@ -392,6 +392,7 @@ typedef struct {
     uint64_t frames;
     unsigned channels;
     unsigned rate;
+    bool once; /* play through once, then remove itself (audio_beep_once()) */
 } loop_clip_t;
 
 static loop_clip_t * loop_clip = NULL;
@@ -453,6 +454,7 @@ static void run_loop_clip_locked(bool from_pause, unsigned tempo_seen) {
         unsigned channels = loop_clip->channels;
         unsigned rate = loop_clip->rate;
         uint64_t frames = 0;
+        bool last_chunk = false;
         while (frames < LOOP_CLIP_CHUNK_FRAMES) {
             uint64_t n = loop_clip->frames - pos;
             if (n > LOOP_CLIP_CHUNK_FRAMES - frames) n = LOOP_CLIP_CHUNK_FRAMES - frames;
@@ -460,7 +462,17 @@ static void run_loop_clip_locked(bool from_pause, unsigned tempo_seen) {
                    (size_t) n * channels * sizeof(int16_t));
             frames += n;
             pos += n;
-            if (pos == loop_clip->frames) pos = 0;
+            if (pos == loop_clip->frames) {
+                if (loop_clip->once) {
+                    /* Finish the chunk with silence so the device gets whole writes. */
+                    memset(chunk + frames * channels, 0,
+                           (size_t) (LOOP_CLIP_CHUNK_FRAMES - frames) * channels * sizeof(int16_t));
+                    frames = LOOP_CLIP_CHUNK_FRAMES;
+                    last_chunk = true;
+                    break;
+                }
+                pos = 0;
+            }
         }
         float gain = volume_gain;
         pthread_mutex_unlock(&audio_mutex);
@@ -472,8 +484,11 @@ static void run_loop_clip_locked(bool from_pause, unsigned tempo_seen) {
             close_device();
             device_ready = false;
             usleep(LOOP_CLIP_RETRY_US);
+            last_chunk = false; /* a one-shot that could not play is retried */
         }
         pthread_mutex_lock(&audio_mutex);
+        /* A one-shot is done once its last chunk is out, unless it was replaced meanwhile. */
+        if (last_chunk && serial == loop_clip_serial && loop_clip) loop_clip_clear_locked();
     }
     pthread_mutex_unlock(&audio_mutex);
     close_device();
@@ -3008,6 +3023,60 @@ bool audio_loop_start(const char * path) {
         return false;
     }
     pthread_mutex_lock(&audio_mutex);
+    loop_clip_free(loop_clip);
+    loop_clip = clip;
+    loop_clip_serial++;
+    pthread_cond_broadcast(&audio_cond);
+    pthread_mutex_unlock(&audio_mutex);
+    return true;
+}
+
+/* A soft cue: a 740 Hz sine under a raised-cosine (Hann) envelope, so it fades
+ * in and out with no click, followed by a little silence so the device drain
+ * does not clip the tail. Stereo 44.1 kHz, peak about -13 dBFS before the
+ * volume gain, since this plays at the user's own volume. */
+#define BEEP_RATE 44100u
+#define BEEP_TONE_MS 180u
+#define BEEP_TAIL_MS 60u
+#define BEEP_FREQ_HZ 740.0f
+#define BEEP_PEAK 0.22f
+
+static loop_clip_t * beep_clip_build(void) {
+    uint64_t tone = (uint64_t) BEEP_RATE * BEEP_TONE_MS / 1000u;
+    uint64_t total = tone + (uint64_t) BEEP_RATE * BEEP_TAIL_MS / 1000u;
+    loop_clip_t * clip = calloc(1, sizeof(*clip));
+    if (!clip) return NULL;
+    clip->pcm = calloc((size_t) total * 2, sizeof(int16_t));
+    if (!clip->pcm) {
+        free(clip);
+        return NULL;
+    }
+    const float two_pi = 6.2831853f;
+    for (uint64_t i = 0; i < tone; i++) {
+        float env = 0.5f * (1.0f - cosf(two_pi * (float) i / (float) (tone - 1)));
+        float s = BEEP_PEAK * env * sinf(two_pi * BEEP_FREQ_HZ * (float) i / (float) BEEP_RATE);
+        int16_t v = (int16_t) (s * 32767.0f);
+        clip->pcm[i * 2] = v;
+        clip->pcm[i * 2 + 1] = v;
+    }
+    clip->frames = total;
+    clip->channels = 2;
+    clip->rate = BEEP_RATE;
+    clip->once = true;
+    return clip;
+}
+
+bool audio_beep_once(void) {
+    loop_clip_t * clip = beep_clip_build();
+    if (!clip) return false;
+    pthread_mutex_lock(&audio_mutex);
+    /* Only over a pause, and never over a clip someone started with audio_loop_start(). */
+    bool pausable = !stop_requested && (startup_pending ? startup_paused : have_current && paused);
+    if (!pausable || (loop_clip && !loop_clip->once)) {
+        pthread_mutex_unlock(&audio_mutex);
+        loop_clip_free(clip);
+        return false;
+    }
     loop_clip_free(loop_clip);
     loop_clip = clip;
     loop_clip_serial++;

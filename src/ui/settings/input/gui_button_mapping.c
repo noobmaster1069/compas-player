@@ -163,8 +163,14 @@ static void button_mapping_reset_backdrop_cb(lv_event_t * e);
 static void seek_step_open_cb(lv_event_t * e);
 static void seek_step_option_cb(lv_event_t * e);
 
+static void hold_pause_beep_toggle_cb(lv_event_t * e) {
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    current_settings.hold_pause_beep = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    settings_save_async(&current_settings);
+}
+
 static lv_obj_t * build_button_mapping_screen(void) {
-    pill_list_item_t items[BUTTON_MAPPING_BUTTON_COUNT + 2] = { 0 };
+    pill_list_item_t items[BUTTON_MAPPING_BUTTON_COUNT + 3] = { 0 };
     int count = 0;
     for (int button = 0; button < BUTTON_MAPPING_BUTTON_COUNT; ++button) {
         if (!button_mapping_button_available(button)) continue;
@@ -181,6 +187,12 @@ static lv_obj_t * build_button_mapping_screen(void) {
         .accessory = PILL_ACCESSORY_CHEVRON,
         .on_click = seek_step_open_cb,
         .out_row = &seek_step_row,
+    };
+    items[count++] = (pill_list_item_t){
+        .label = TR("Beep when hold pauses"),
+        .accessory = PILL_ACCESSORY_TOGGLE,
+        .toggle_initial_state = current_settings.hold_pause_beep,
+        .on_toggle_change = hold_pause_beep_toggle_cb,
     };
     items[count++] = (pill_list_item_t){
         .label = TR("Reset all"),

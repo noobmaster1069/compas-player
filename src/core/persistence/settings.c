@@ -82,6 +82,7 @@ static const pfield_t plain_fields[] = {
     PF_BOOK(8), PF_BOOK(9), PF_BOOK(10), PF_BOOK(11),
     PF_BOOK(12), PF_BOOK(13), PF_BOOK(14), PF_BOOK(15),
     PF("native_play_through_folders", PF_BOOL, native_play_through_folders),
+    PF("hold_pause_beep", PF_BOOL, hold_pause_beep),
     PF("native_play_through_albums", PF_BOOL, native_play_through_albums),
     PF("native_audio_migrated", PF_BOOL, native_audio_migrated),
     PF("native_gain_mode", PF_INT, native_gain_mode),
@@ -410,6 +411,7 @@ static void set_defaults(player_settings_t * out) {
     out->native_soundstage[0] = 0;
     out->mono_audio = false;
     out->native_play_through_folders = false;
+    out->hold_pause_beep = false;
     out->native_play_through_albums = false;
     out->setup_complete = false;
     out->setup_intro_played = false;

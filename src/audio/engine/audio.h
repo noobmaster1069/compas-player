@@ -240,6 +240,12 @@ bool audio_loop_start(const char * path);
 void audio_loop_stop(void);
 bool audio_loop_is_active(void);
 
+/* Plays a short, soft, click-free tone once (about a quarter of a second, at
+ * the current volume and on the current output) as an audible cue. Only while
+ * playback is paused, and not over an audio_loop_start() clip; returns false
+ * otherwise. The tone is dropped if playback resumes first. */
+bool audio_beep_once(void);
+
 double audio_get_position_seconds(void);
 /* Pending-aware position for durable pause/power-loss checkpoints. Unlike
  * audio_get_position_seconds(), this returns the latest deferred MP3 seek

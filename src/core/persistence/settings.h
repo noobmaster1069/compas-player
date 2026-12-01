@@ -77,6 +77,8 @@ typedef enum {
 
 typedef struct {
     bool native_play_through_folders;
+    /* Soft beep when a button hold pauses playback (Button mapping), for use with the screen off. */
+    bool hold_pause_beep;
     bool native_play_through_albums;
     bool native_audio_migrated;
     int native_gain_mode; /* -1 until explicitly chosen; 0 Low, 1 High. */

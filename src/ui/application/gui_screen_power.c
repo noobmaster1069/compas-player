@@ -639,7 +639,13 @@ static bool physical_button_dispatch(button_mapping_action_t action,
     switch (action) {
         case BUTTON_MAPPING_ACTION_SCREEN_TOGGLE: physical_button_screen_toggle(); break;
         case BUTTON_MAPPING_ACTION_POWER_MENU: physical_button_power_menu(); break;
-        case BUTTON_MAPPING_ACTION_PLAY_PAUSE: if (!gui_player_transport_button(0)) toggle_play_pause(); break;
+        case BUTTON_MAPPING_ACTION_PLAY_PAUSE:
+            if (!gui_player_transport_button(0)) toggle_play_pause();
+            /* Optional cue for a hold that paused, so it can be heard with the screen off. */
+            if (current_settings.hold_pause_beep && gesture == BUTTON_MAPPING_GESTURE_HOLD_FIRST &&
+                first && audio_is_paused())
+                audio_beep_once();
+            break;
         case BUTTON_MAPPING_ACTION_STOP_AFTER_SONG: physical_button_stop_after_song(); break;
         case BUTTON_MAPPING_ACTION_NEXT: if (!gui_player_transport_button(1)) gui_player_step_manual(1); break;
         case BUTTON_MAPPING_ACTION_PREVIOUS: if (!gui_player_transport_button(-1)) gui_player_step_manual(-1); break;
