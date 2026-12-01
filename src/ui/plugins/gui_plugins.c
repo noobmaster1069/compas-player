@@ -19,7 +19,7 @@
 #include "../../core/persistence/settings.h"
 #include "../assets/assets.h"
 #include "../../hardware/device/device_config.h"
-#include "row_drag_math.h"
+#include "../library/browse/gui_list_reorder.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1275,258 +1275,61 @@ static void plugin_settings_dashboard_value_cb(int slot, int row, int value) {
 /* ---- Hold-and-drag reordering ------------------------------------------
  *
  * A row the plugin marks `draggable` (with an `on_reorder` handler on the
- * list) is picked up by holding it. It pops slightly and jiggles, follows the
- * finger up and down, the other draggable rows slide out of its way, and the
- * list scrolls on its own while the finger is near the top or bottom edge.
- * Letting go reports the move once, through plugin_manager_settings_list_
- * reordered(); the plugin then redraws the list in the new order. Nothing here
- * runs unless a row opted in, and the only event handlers added are on those
- * rows, so ordinary lists pay nothing for it.
- *
- * Mechanics, and why they are this way:
- *  - Rows are moved with style translation, not by reordering the children, so
- *    the flex layout never changes under the finger. Where the dragged row
- *    would land comes from row_drag_math.h (the rows' centre lines).
- *  - LVGL draws later children over earlier ones, so the dragged row would
- *    slide under the rows below it. To avoid that it is moved to be the last
- *    child, and a transparent spacer of its size holds its old place in the
- *    layout. Both are undone on release, before the plugin is told.
- *  - The list's SCROLLABLE flag is removed for the duration, or LVGL would turn
- *    the finger's movement into a list scroll. (Programmatic scrolling still
- *    works.) GESTURE_BUBBLE is removed and the press is claimed so the
- *    swipe-back / swipe-to-player detectors ignore a drag that drifts sideways.
- *  - LVGL sends CLICKED after a long press too, which would flip a toggle at
- *    the end of a drag. Draggable rows therefore register SHORT_CLICKED (only
- *    sent for a press that was not held) instead of CLICKED.
- */
-
-#define ROW_DRAG_TICK_MS      25
-#define ROW_DRAG_EDGE_PX      BOARD_SCALE_PX(120)
-#define ROW_DRAG_MAX_STEP_PX  BOARD_SCALE_PX(26)
-#define ROW_DRAG_POP_SCALE    266 /* 256 = normal size */
-#define ROW_DRAG_JIGGLE_PX    3
-#define ROW_DRAG_JIGGLE_MS    90
+ * list) is picked up by holding it; the pickup, follow and drop behaviour is
+ * the shared one in gui_list_reorder.c. Letting go reports the move once,
+ * through plugin_manager_settings_list_reordered(); the plugin then redraws
+ * the list in the new order. Only draggable rows get an event handler, and
+ * they register SHORT_CLICKED (only sent for a press that was not held)
+ * instead of CLICKED, so a drag does not also flip a toggle on release. */
 
 static lv_obj_t * plugin_settings_list_row_objs[PLUGIN_SETTINGS_LIST_SCREEN_POOL_SIZE][PLUGIN_SETTINGS_LIST_MAX_ROWS];
 
-typedef struct {
-    bool active;
-    int slot;
-    int dragged;                                        /* row index of the held row */
-    int rows[PLUGIN_SETTINGS_LIST_MAX_ROWS];            /* draggable row indices, layout order */
-    row_drag_row_t geo[PLUGIN_SETTINGS_LIST_MAX_ROWS];  /* list-content-space top/height, parallel to rows[] */
-    int32_t applied_y[PLUGIN_SETTINGS_LIST_MAX_ROWS];   /* translate_y currently set, parallel to rows[] */
-    int count;
-    int from_pos;
-    int target_pos;
-    int32_t grab_offset;       /* pointer y minus the held row's centre, at pickup */
-    int32_t held_base_top;     /* content-space top of the held row once it is the last child */
-    int32_t gap;
-    uint32_t orig_index;       /* the held row's child index before it was moved to the end */
-    lv_obj_t * list;
-    lv_obj_t * spacer;
-    lv_timer_t * timer;
-} plugin_row_drag_t;
+static gui_list_reorder_state_t plugin_row_drag_state = { .drag_id = -1 };
+static int plugin_row_drag_slot = -1;
 
-static plugin_row_drag_t row_drag;
-
-static void row_drag_jiggle_cb(void * var, int32_t v) {
-    lv_obj_set_style_translate_x((lv_obj_t *) var, v, 0);
-}
-
-static bool row_drag_pointer(lv_point_t * p) {
-    lv_indev_t * indev = lv_indev_get_next(NULL);
-    while (indev && lv_indev_get_type(indev) != LV_INDEV_TYPE_POINTER) indev = lv_indev_get_next(indev);
-    if (!indev) return false;
-    lv_indev_get_point(indev, p);
-    return true;
-}
-
-static void row_drag_set_translate(int pos, int32_t y) {
-    if (row_drag.applied_y[pos] == y) return;
-    row_drag.applied_y[pos] = y;
-    lv_obj_t * obj = plugin_settings_list_row_objs[row_drag.slot][row_drag.rows[pos]];
-    if (obj) lv_obj_set_style_translate_y(obj, y, 0);
-}
-
-/* Puts the held row under the finger and slides the others to make room. */
-static void row_drag_update(void) {
-    if (!row_drag.active) return;
-    lv_point_t p;
-    if (!row_drag_pointer(&p)) return;
-
-    int32_t scroll = lv_obj_get_scroll_y(row_drag.list);
-    int32_t centre_screen = p.y - row_drag.grab_offset;
-    int target = row_drag_target_pos(row_drag.geo, row_drag.count, row_drag.from_pos, centre_screen + scroll);
-    row_drag.target_pos = target;
-
-    int32_t offsets[PLUGIN_SETTINGS_LIST_MAX_ROWS];
-    row_drag_shift_offsets(row_drag.geo, row_drag.count, row_drag.from_pos, target, row_drag.gap, offsets);
-    for (int i = 0; i < row_drag.count; i++) {
-        if (i == row_drag.from_pos) {
-            int32_t want_top = centre_screen - row_drag.geo[i].height / 2;
-            row_drag_set_translate(i, want_top - (row_drag.held_base_top - scroll));
-        } else {
-            row_drag_set_translate(i, offsets[i]);
-        }
+static void plugin_row_drag_prepare(gui_list_reorder_state_t * state, int id) {
+    (void) id;
+    int slot = plugin_row_drag_slot;
+    state->count = 0;
+    for (int i = 0; i < plugin_settings_list_row_state_count[slot] && state->count < PLUGIN_SETTINGS_LIST_MAX_ROWS; i++) {
+        if (!plugin_settings_list_row_state[slot][i].draggable || !plugin_settings_list_row_objs[slot][i]) continue;
+        state->ids[state->count++] = i;
     }
 }
 
-static void row_drag_tick_cb(lv_timer_t * timer) {
-    (void) timer;
-    if (!row_drag.active) return;
-
-    lv_point_t p;
-    if (row_drag_pointer(&p)) {
-        lv_area_t list_area;
-        lv_obj_get_coords(row_drag.list, &list_area);
-        int32_t step = row_drag_autoscroll_step(p.y, list_area.y1, list_area.y2, ROW_DRAG_EDGE_PX,
-                                                ROW_DRAG_MAX_STEP_PX);
-        if (step != 0) {
-            int32_t cur = lv_obj_get_scroll_y(row_drag.list);
-            int32_t max = cur + lv_obj_get_scroll_bottom(row_drag.list);
-            int32_t next = cur + step;
-            if (next < 0) next = 0;
-            if (next > max) next = max;
-            if (next != cur) lv_obj_scroll_to_y(row_drag.list, next, LV_ANIM_OFF);
-        }
-    }
-    row_drag_update();
-}
-
-static void row_drag_begin(int slot, int row) {
-    if (row_drag.active) return;
-    lv_obj_t * list = plugin_settings_list_lists[slot];
-    lv_obj_t * held = plugin_settings_list_row_objs[slot][row];
-    if (!list || !held) return;
-
-    memset(&row_drag, 0, sizeof(row_drag));
-    row_drag.slot = slot;
-    row_drag.dragged = row;
-    row_drag.list = list;
-
-    int32_t scroll = lv_obj_get_scroll_y(list);
-    int total = plugin_settings_list_row_state_count[slot];
-    for (int i = 0; i < total && row_drag.count < PLUGIN_SETTINGS_LIST_MAX_ROWS; i++) {
-        if (!plugin_settings_list_row_state[slot][i].draggable) continue;
-        lv_obj_t * obj = plugin_settings_list_row_objs[slot][i];
-        if (!obj) continue;
-        lv_area_t a;
-        lv_obj_get_coords(obj, &a);
-        row_drag.rows[row_drag.count] = i;
-        row_drag.geo[row_drag.count].top = a.y1 + scroll;
-        row_drag.geo[row_drag.count].height = lv_area_get_height(&a);
-        if (i == row) row_drag.from_pos = row_drag.count;
-        row_drag.count++;
-    }
-    lv_point_t p;
-    if (row_drag.count < 2 || !row_drag_pointer(&p)) {
-        memset(&row_drag, 0, sizeof(row_drag));
-        return;
-    }
-    row_drag.target_pos = row_drag.from_pos;
-    row_drag.gap = lv_obj_get_style_pad_row(list, LV_PART_MAIN);
-
-    int32_t held_h = row_drag.geo[row_drag.from_pos].height;
-    int32_t held_centre = row_drag.geo[row_drag.from_pos].top - scroll + held_h / 2;
-    row_drag.grab_offset = p.y - held_centre;
-
-    /* A spacer keeps the held row's place; the row itself goes last so it is
-     * drawn over everything else. */
-    row_drag.orig_index = lv_obj_get_index(held);
-    row_drag.spacer = lv_obj_create(list);
-    lv_obj_remove_style_all(row_drag.spacer);
-    lv_obj_set_size(row_drag.spacer, lv_obj_get_width(held), lv_obj_get_height(held));
-    lv_obj_remove_flag(row_drag.spacer, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_move_to_index(row_drag.spacer, (int32_t) row_drag.orig_index);
-    lv_obj_move_foreground(held);
-    lv_obj_update_layout(list);
-    lv_area_t held_area;
-    lv_obj_get_coords(held, &held_area);
-    row_drag.held_base_top = held_area.y1 + lv_obj_get_scroll_y(list);
-
-    lv_obj_remove_flag(list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_remove_flag(held, LV_OBJ_FLAG_GESTURE_BUBBLE);
-    gui_shell_claim_press_for_drag();
-
-    /* Pop, then jiggle for as long as it is held. */
-    lv_obj_set_style_transform_pivot_x(held, lv_obj_get_width(held) / 2, 0);
-    lv_obj_set_style_transform_pivot_y(held, held_h / 2, 0);
-    lv_obj_set_style_transform_scale(held, ROW_DRAG_POP_SCALE, 0);
-    lv_anim_t jiggle;
-    lv_anim_init(&jiggle);
-    lv_anim_set_var(&jiggle, held);
-    lv_anim_set_exec_cb(&jiggle, row_drag_jiggle_cb);
-    lv_anim_set_values(&jiggle, -ROW_DRAG_JIGGLE_PX, ROW_DRAG_JIGGLE_PX);
-    lv_anim_set_duration(&jiggle, ROW_DRAG_JIGGLE_MS);
-    lv_anim_set_reverse_duration(&jiggle, ROW_DRAG_JIGGLE_MS);
-    lv_anim_set_repeat_count(&jiggle, LV_ANIM_REPEAT_INFINITE);
-    lv_anim_start(&jiggle);
-
-    row_drag.active = true;
-    row_drag_update();
-    row_drag.timer = lv_timer_create(row_drag_tick_cb, ROW_DRAG_TICK_MS, NULL);
-}
-
-/* Puts everything back as it was. With `commit`, then reports the move. */
-static void row_drag_finish(bool commit) {
-    if (!row_drag.active) return;
-    plugin_row_drag_t d = row_drag;
-    memset(&row_drag, 0, sizeof(row_drag));
-
-    if (d.timer) lv_timer_delete(d.timer);
-    if (lv_obj_is_valid(d.list)) {
-        lv_obj_t * held = plugin_settings_list_row_objs[d.slot][d.dragged];
-        if (d.spacer && lv_obj_is_valid(d.spacer)) lv_obj_delete(d.spacer);
-        if (held && lv_obj_is_valid(held)) {
-            lv_anim_delete(held, row_drag_jiggle_cb);
-            lv_obj_set_style_translate_x(held, 0, 0);
-            lv_obj_set_style_transform_scale(held, 256, 0);
-            lv_obj_add_flag(held, LV_OBJ_FLAG_GESTURE_BUBBLE);
-            lv_obj_move_to_index(held, (int32_t) d.orig_index);
-        }
-        for (int i = 0; i < d.count; i++) {
-            lv_obj_t * obj = plugin_settings_list_row_objs[d.slot][d.rows[i]];
-            if (obj && lv_obj_is_valid(obj)) lv_obj_set_style_translate_y(obj, 0, 0);
-        }
-        lv_obj_add_flag(d.list, LV_OBJ_FLAG_SCROLLABLE);
-    }
-
-    if (commit && d.target_pos != d.from_pos) {
-        plugin_manager_settings_list_reordered(d.slot, d.dragged, d.rows[d.target_pos]);
-    }
+static void plugin_row_drag_commit(gui_list_reorder_state_t * state) {
+    int from = state->drag_from, to = state->drag_to;
+    if (from == to || plugin_row_drag_slot < 0) return;
+    /* ids[] holds the new order: the moved row sits at `to`, and the row it
+     * displaced (the one originally at `to`) is its neighbour. */
+    int moved = state->ids[to];
+    int target = to > from ? state->ids[to - 1] : state->ids[to + 1];
+    plugin_manager_settings_list_reordered(plugin_row_drag_slot, moved, target);
 }
 
 /* Called before a slot's rows are rebuilt or deleted: drop any drag in flight
  * on it without reporting a move. */
 static void row_drag_cancel_for_slot(int slot) {
-    if (row_drag.active && row_drag.slot == slot) row_drag_finish(false);
+    if (plugin_row_drag_state.active && plugin_row_drag_slot == slot)
+        gui_list_reorder_finish(&plugin_row_drag_state, false);
 }
 
 static void plugin_row_drag_event_cb(lv_event_t * e) {
     void * packed = lv_event_get_user_data(e);
     int slot = unpack_plugin_settings_slot(packed);
     int row = unpack_plugin_settings_row(packed);
-
-    switch (lv_event_get_code(e)) {
-        case LV_EVENT_LONG_PRESSED:
-            row_drag_begin(slot, row);
-            break;
-        case LV_EVENT_RELEASED:
-        case LV_EVENT_PRESS_LOST:
-            if (row_drag.active && row_drag.slot == slot && row_drag.dragged == row) row_drag_finish(true);
-            break;
-        case LV_EVENT_DELETE:
-            /* The row itself is being destroyed (screen torn down): forget the
-             * drag without touching objects that may already be gone. */
-            if (row_drag.active && row_drag.slot == slot && row_drag.dragged == row) {
-                if (row_drag.timer) lv_timer_delete(row_drag.timer);
-                memset(&row_drag, 0, sizeof(row_drag));
-            }
-            break;
-        default:
-            break;
+    if (!plugin_row_drag_state.active) {
+        plugin_row_drag_slot = slot;
+        plugin_row_drag_state.list = plugin_settings_list_lists[slot];
+        plugin_row_drag_state.rows = plugin_settings_list_row_objs[slot];
+        plugin_row_drag_state.row_capacity = PLUGIN_SETTINGS_LIST_MAX_ROWS;
+        plugin_row_drag_state.prepare = plugin_row_drag_prepare;
+        plugin_row_drag_state.commit = plugin_row_drag_commit;
+        plugin_row_drag_state.restore = NULL;
+    } else if (plugin_row_drag_slot != slot) {
+        return;
     }
+    gui_list_reorder_event(&plugin_row_drag_state, row, e);
 }
 
 /* Rebuilds pool slot `slot` from plugin_settings_list_row_state[slot][] --

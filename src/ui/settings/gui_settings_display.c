@@ -272,7 +272,7 @@ static lv_obj_t * build_lyrics_settings_screen(void) {
 }
 
 static lv_obj_t * build_settings_personalize_screen(void) {
-    pill_list_item_t items[9 + PLUGIN_MAX_DISPLAY_LIST_ITEMS] = {
+    pill_list_item_t items[10 + PLUGIN_MAX_DISPLAY_LIST_ITEMS] = {
         { TR("Themes"), PILL_ACCESSORY_CHEVRON, false, themes_row_cb, NULL, NULL },
         { TR("Accent color"), PILL_ACCESSORY_CHEVRON, false, gui_accent_row_cb, NULL, NULL },
         { TR("Font"), PILL_ACCESSORY_CHEVRON, false, gui_custom_font_row_cb, NULL, NULL },
@@ -281,9 +281,10 @@ static lv_obj_t * build_settings_personalize_screen(void) {
         { TR("Top bar"), PILL_ACCESSORY_CHEVRON, false, gui_shell_settings_topbar_row_cb, NULL, NULL },
         { TR("Quick Drawer"), PILL_ACCESSORY_CHEVRON, false, gui_shell_settings_quick_drawer_row_cb, NULL, NULL },
         { TR("Music menu"), PILL_ACCESSORY_CHEVRON, false, gui_shell_settings_music_order_row_cb, NULL, NULL },
+        { TR("Home layout"), PILL_ACCESSORY_CHEVRON, false, gui_shell_settings_home_layout_row_cb, NULL, NULL },
         { TR("Show artist images"), PILL_ACCESSORY_TOGGLE, current_settings.show_artist_images, NULL, artist_images_switch_event_cb, NULL },
     };
-    int count = append_plugin_list_rows(items, 9, PLUGIN_MAX_DISPLAY_LIST_ITEMS,
+    int count = append_plugin_list_rows(items, 10, PLUGIN_MAX_DISPLAY_LIST_ITEMS,
         plugin_manager_get_display_list_item_count, plugin_manager_get_display_list_item_label,
         plugin_manager_get_display_list_item_options, plugin_display_list_item_click_cb);
     lv_obj_t * scr = build_pill_list_screen(TR("Personalize"), generic_back_cb, items, count,

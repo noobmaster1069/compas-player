@@ -22,6 +22,13 @@ static const char * const toolbar_keys[UI_MUSIC_TOOLBAR_COUNT] = {
 static const char * const toolbar_labels[UI_MUSIC_TOOLBAR_COUNT] = {
     N_("Sound"), N_("Playback"), N_("Library")
 };
+/* Same keys and order as home_layout_tile_keys[] in ui/home/gui_home.c. */
+static const char * const home_keys[UI_HOME_COUNT] = {
+    "music", "stream_media", "wireless", "books", "settings", "dac", "subsonic"
+};
+static const char * const home_labels[UI_HOME_COUNT] = {
+    N_("Music"), N_("Stream Media"), N_("Wireless"), N_("Books"), N_("Settings"), N_("More"), N_("Subsonic")
+};
 static const char * const drawer_keys[UI_DRAWER_COUNT] = {
     "wifi", "bluetooth", "sleep", "crossfade", "airplay", "bt_dac", "usb_dac", "dlna", "gapless",
     "remote_control", "car_mode", "power_off", "plugins"
@@ -41,6 +48,7 @@ static const ui_order_desc_t order_descs[] = {
     [UI_ORDER_MUSIC]         = { music_keys, music_labels, UI_MUSIC_COUNT },
     [UI_ORDER_MUSIC_TOOLBAR] = { toolbar_keys, toolbar_labels, UI_MUSIC_TOOLBAR_COUNT },
     [UI_ORDER_DRAWER]        = { drawer_keys, drawer_labels, UI_DRAWER_COUNT },
+    [UI_ORDER_HOME]          = { home_keys, home_labels, UI_HOME_COUNT },
 };
 
 static const ui_order_desc_t * order_desc_for(ui_order_kind_t kind) {
@@ -111,6 +119,7 @@ void ui_customization_defaults(ui_customization_t *out) {
     memset(out, 0, sizeof(*out));
     default_text(UI_ORDER_MUSIC, out->music_order_text, sizeof(out->music_order_text));
     default_text(UI_ORDER_DRAWER, out->drawer_order_text, sizeof(out->drawer_order_text));
+    default_text(UI_ORDER_HOME, out->home_order_text, sizeof(out->home_order_text));
     out->music_toolbar.count = UI_MUSIC_TOOLBAR_COUNT;
     for (int i = 0; i < UI_MUSIC_TOOLBAR_COUNT; ++i) out->music_toolbar.ids[i] = (uint8_t)i;
     out->drawer_enabled = true;
@@ -160,6 +169,7 @@ static void default_text(ui_order_kind_t kind, char *out, size_t cap) {
     if (kind == UI_ORDER_MUSIC) used = (size_t)snprintf(out, cap, "%s", ui_order_key(kind, UI_MUSIC_COVER_FLOW));
     for (int i = 0; i < order_desc_for(kind)->count; ++i) {
         if (kind == UI_ORDER_MUSIC && i == UI_MUSIC_COVER_FLOW) continue; /* already first */
+        if (kind == UI_ORDER_HOME && i >= UI_HOME_DEFAULT_COUNT) continue; /* Subsonic: off until switched on */
         if (kind == UI_ORDER_DRAWER && !ui_order_available(kind, i)) continue;
         if (kind == UI_ORDER_DRAWER && !strcmp(ui_order_key(kind, i), "dlna")) continue;
         used += (size_t)snprintf(out + used, cap - used, "%s%s", used ? "," : "", ui_order_key(kind, i));
@@ -297,6 +307,7 @@ ui_customization_t ui_customization_effective(void) {
     ui_customization_t result = current_settings.ui_customization;
     ui_order_resolve(UI_ORDER_MUSIC, result.music_order_text, &result.music);
     ui_order_resolve(UI_ORDER_DRAWER, result.drawer_order_text, &result.drawer);
+    ui_order_resolve(UI_ORDER_HOME, result.home_order_text, &result.home);
     if (active_override.has_music) order_apply_override(UI_ORDER_MUSIC, &result.music, &active_override.value.music);
     if (active_override.has_music_toolbar) result.music_toolbar = active_override.value.music_toolbar;
     if (active_override.has_drawer) order_apply_override(UI_ORDER_DRAWER, &result.drawer, &active_override.value.drawer);

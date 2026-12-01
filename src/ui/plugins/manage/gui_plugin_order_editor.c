@@ -23,7 +23,6 @@ static lv_obj_t * plugin_order_editor_screen;
 static lv_obj_t * plugin_order_editor_title;
 static lv_obj_t * plugin_order_editor_list;
 static lv_obj_t * plugin_order_editor_rows[PLUGIN_ORDER_EDITOR_MAX_ITEMS];
-static lv_obj_t * plugin_order_editor_handles[PLUGIN_ORDER_EDITOR_MAX_ITEMS];
 static lv_obj_t * plugin_order_editor_switches[PLUGIN_ORDER_EDITOR_MAX_ITEMS];
 static plugin_order_editor_item_t plugin_order_editor_items[PLUGIN_ORDER_EDITOR_MAX_ITEMS];
 static int plugin_order_editor_order[PLUGIN_ORDER_EDITOR_MAX_ITEMS];
@@ -87,7 +86,7 @@ static void plugin_order_editor_toggle_cb(lv_event_t * e) {
     plugin_order_editor_populate();
     plugin_order_editor_emit_change();
 }
-static void plugin_order_editor_drag_handle_cb(lv_event_t * e) {
+static void plugin_order_editor_drag_row_cb(lv_event_t * e) {
     int id = (int)(intptr_t)lv_event_get_user_data(e);
     gui_list_reorder_event(&plugin_order_editor_drag_state, id, e);
 }
@@ -102,52 +101,26 @@ static void plugin_order_editor_screen_unloaded_cb(lv_event_t * e) {
 
 static void plugin_order_editor_build_rows(void) {
     if (!plugin_order_editor_list) return;
-    for (int id = 0; id < PLUGIN_ORDER_EDITOR_MAX_ITEMS; ++id) {
-        if (plugin_order_editor_handles[id]) unregister_swipe_dead_zone(plugin_order_editor_handles[id]);
-    }
     lv_obj_clean(plugin_order_editor_list);
     memset(plugin_order_editor_rows, 0, sizeof(plugin_order_editor_rows));
-    memset(plugin_order_editor_handles, 0, sizeof(plugin_order_editor_handles));
     memset(plugin_order_editor_switches, 0, sizeof(plugin_order_editor_switches));
     for (int id = 0; id < plugin_order_editor_count; ++id) {
         lv_obj_t * row = add_pill_row_base(plugin_order_editor_list, TR(plugin_order_editor_items[id].label));
         plugin_order_editor_rows[id] = row;
-        lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        /* Hold anywhere on the row to pick it up (gui_list_reorder.c). */
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_style(row, &list_row_pressed_style, LV_STATE_USER_1);
-        int32_t handle_px = BOARD_SCALE_PX(72);
-        if (handle_px < 48) handle_px = 48;
+        lv_obj_add_event_cb(row, plugin_order_editor_drag_row_cb, LV_EVENT_ALL, (void *)(intptr_t)id);
         int32_t switch_width = BOARD_SCALE_PX(50);
-        int32_t text_width = LIST_ROW_WIDTH - handle_px - switch_width - GUI_TEXT_INSET - BOARD_SCALE_PX(20);
+        int32_t text_width = LIST_ROW_WIDTH - switch_width - GUI_TEXT_INSET - BOARD_SCALE_PX(20);
         lv_obj_t * text = lv_obj_get_child(row, 0);
         lv_obj_set_width(text, text_width);
         lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
         lv_obj_remove_flag(text, LV_OBJ_FLAG_USER_3);
         lv_obj_set_height(text, LV_SIZE_CONTENT);
         lv_obj_set_style_pad_top(text, 0, 0);
-        lv_obj_align(text, LV_ALIGN_LEFT_MID, GUI_TEXT_INSET + handle_px, 0);
-
-        lv_obj_t * handle = lv_button_create(row);
-        plugin_order_editor_handles[id] = handle;
-        lv_obj_set_size(handle, handle_px, ui_list_row_height());
-        lv_obj_align(handle, LV_ALIGN_LEFT_MID, 0, 0);
-        lv_obj_add_flag(handle, LV_OBJ_FLAG_PRESS_LOCK);
-        lv_obj_remove_flag(handle, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_style(handle, &list_row_pressed_style, LV_STATE_PRESSED);
-        lv_obj_add_style(handle, &list_row_pressed_style, LV_STATE_USER_1);
-        lv_obj_set_style_radius(handle, BOARD_SCALE_PX(8), 0);
-        lv_obj_set_style_bg_opa(handle, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(handle, 0, 0);
-        lv_obj_set_style_shadow_width(handle, 0, 0);
-        lv_obj_set_style_pad_all(handle, 0, 0);
-        lv_obj_t * grip = lv_image_create(handle);
-        lv_obj_set_size(grip, BOARD_SCALE_PX(32), BOARD_SCALE_PX(32));
-        set_reorder_handle_icon(grip);
-        lv_image_set_inner_align(grip, LV_IMAGE_ALIGN_CONTAIN);
-        lv_obj_center(grip);
-        lv_obj_remove_flag(grip, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(handle, plugin_order_editor_drag_handle_cb, LV_EVENT_ALL,
-                            (void *)(intptr_t)id);
-        register_swipe_dead_zone(handle);
+        lv_obj_align(text, LV_ALIGN_LEFT_MID, GUI_TEXT_INSET, 0);
 
         lv_obj_t * visible_switch = lv_switch_create(row);
         plugin_order_editor_switches[id] = visible_switch;
@@ -164,7 +137,6 @@ static void plugin_order_editor_build_rows(void) {
         int32_t height = lv_obj_get_height(text) + BOARD_SCALE_PX(18);
         if (height < ui_list_row_height()) height = ui_list_row_height();
         lv_obj_set_height(row, height);
-        lv_obj_set_height(plugin_order_editor_handles[id], height);
     }
     plugin_order_editor_populate();
 }
@@ -206,12 +178,9 @@ int gui_plugin_show_order_editor(const char * title, const char * const * keys,
 
 void gui_plugin_order_editor_teardown(void) {
     gui_list_reorder_finish(&plugin_order_editor_drag_state, false);
-    for (int id = 0; id < PLUGIN_ORDER_EDITOR_MAX_ITEMS; ++id)
-        if (plugin_order_editor_handles[id]) unregister_swipe_dead_zone(plugin_order_editor_handles[id]);
     if (plugin_order_editor_screen) { lv_obj_delete(plugin_order_editor_screen); plugin_order_editor_screen = NULL; }
     plugin_order_editor_title = plugin_order_editor_list = NULL;
     memset(plugin_order_editor_rows, 0, sizeof(plugin_order_editor_rows));
-    memset(plugin_order_editor_handles, 0, sizeof(plugin_order_editor_handles));
     memset(plugin_order_editor_switches, 0, sizeof(plugin_order_editor_switches));
     plugin_order_editor_count = 0;
     memset(&plugin_order_editor_drag_state, 0, sizeof(plugin_order_editor_drag_state));

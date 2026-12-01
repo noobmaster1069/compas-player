@@ -19,8 +19,9 @@ static lv_obj_t * ui_order_screen;
 static lv_obj_t * ui_order_list;
 static lv_obj_t * ui_order_title;
 static lv_obj_t * ui_order_rows[UI_ORDER_MAX];
-static lv_obj_t * ui_order_drag_handles[UI_ORDER_MAX];
 static lv_obj_t * ui_order_visible_buttons[UI_ORDER_MAX];
+/* Quick Drawer only: a small gap between its fixed toggles and the movable rows. */
+static lv_obj_t * ui_order_gap;
 static ui_order_kind_t ui_order_kind = UI_ORDER_DRAWER;
 
 _Static_assert(UI_DRAWER_COUNT <= GUI_LIST_REORDER_MAX_ROWS,
@@ -44,7 +45,8 @@ static lv_obj_t * settings_topbar_player_list;
 static ui_item_order_t order_edit;
 static char * ui_order_text(void) {
     ui_customization_t * c = &current_settings.ui_customization;
-    return ui_order_kind == UI_ORDER_MUSIC ? c->music_order_text : c->drawer_order_text;
+    return ui_order_kind == UI_ORDER_MUSIC ? c->music_order_text :
+           ui_order_kind == UI_ORDER_HOME ? c->home_order_text : c->drawer_order_text;
 }
 static ui_item_order_t * ui_saved_order(void) {
     ui_order_resolve(ui_order_kind, ui_order_text(), &order_edit);
@@ -58,6 +60,12 @@ static void ui_order_store(void) {
     settings_save_async(&current_settings);
 }
 static void populate_ui_order_screen(void);
+/* Fixed toggle rows above the movable ones: the Quick Drawer's three, and the
+ * Home list style. A small gap follows them, since the movable rows no longer
+ * carry a drag-handle icon to set them apart. */
+static int ui_order_fixed_rows(void) {
+    return ui_order_kind == UI_ORDER_DRAWER ? 3 : ui_order_kind == UI_ORDER_HOME ? 1 : 0;
+}
 static void ui_order_open_kind(ui_order_kind_t kind, const char * title);
 /* The drawer shows at most three rows of four; "plugins" only marks a place. */
 static bool drawer_full(const ui_item_order_t * order, int id) {
@@ -77,6 +85,11 @@ static void ui_order_control_cb(lv_event_t * e) {
     int at = -1;
     for (unsigned i = 0; i < saved_count; ++i)
         if (order->ids[i] == id) { at = (int)i; break; }
+    if (ui_order_kind == UI_ORDER_HOME && id == UI_HOME_SETTINGS) {
+        show_error_toast(TR("Settings always stays on Home"));
+        populate_ui_order_screen();
+        return;
+    }
     if (at < 0 && drawer_full(order, id)) {
         show_error_toast(TR("Turn another item off first"));
         populate_ui_order_screen();
@@ -91,6 +104,19 @@ static void ui_order_control_cb(lv_event_t * e) {
     populate_ui_order_screen();
     if (ui_order_kind == UI_ORDER_DRAWER) gui_shell_apply_customization();
     else gui_theme_refresh_request();
+}
+static void home_style_toggle_cb(lv_event_t * e) {
+    if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+    uint8_t * style = &current_settings.ui_customization.home_style;
+    *style = *style == UI_HOME_STYLE_LIST ? UI_HOME_STYLE_AUTO : UI_HOME_STYLE_LIST;
+    settings_save_async(&current_settings);
+    topbar_set_clicked_row_switch(e, *style == UI_HOME_STYLE_LIST);
+    gui_theme_refresh_request();
+}
+static void add_home_style_toggle(lv_obj_t * list) {
+    lv_obj_t * row = add_pill_toggle_row(list, TR("List style"),
+                                         current_settings.ui_customization.home_style == UI_HOME_STYLE_LIST, NULL);
+    lv_obj_add_event_cb(row, home_style_toggle_cb, LV_EVENT_CLICKED, NULL);
 }
 static void ui_order_drag_prepare_drawer(gui_list_reorder_state_t * state, int id) {
     (void)id;
@@ -120,7 +146,7 @@ static void ui_order_drag_restore_drawer(gui_list_reorder_state_t * state) {
     (void)state;
     if (ui_order_screen && ui_order_list) populate_ui_order_screen();
 }
-static void ui_order_drag_handle_cb(lv_event_t * e) {
+static void ui_order_drag_row_cb(lv_event_t * e) {
     int id = (int)(intptr_t)lv_event_get_user_data(e);
     gui_list_reorder_event(&ui_order_drag_state, id, e);
 }
@@ -139,7 +165,7 @@ static void add_customization_help(lv_obj_t *list) {
 /* Rows of the offered entries in saved order, then the rest; unoffered rows stay hidden at the end. */
 static void place_ui_order_rows(const ui_item_order_t * order, int item_count) {
     bool listed[UI_ORDER_MAX] = { false };
-    int visual_index = ui_order_kind == UI_ORDER_DRAWER ? 3 : 0;
+    int visual_index = ui_order_fixed_rows() ? ui_order_fixed_rows() + 1 : 0; /* toggles + gap */
     for (unsigned pos = 0; pos < order->count; ++pos) {
         int id = order->ids[pos];
         if (id >= item_count || listed[id] || !ui_order_rows[id]) continue;
@@ -175,18 +201,16 @@ static void populate_ui_order_screen(void) {
         int32_t height = lv_obj_get_height(text) + BOARD_SCALE_PX(18);
         if (height < ui_list_row_height()) height = ui_list_row_height();
         lv_obj_set_height(row, height);
-        lv_obj_set_height(ui_order_drag_handles[id], height);
         bool visible = false;
         for (unsigned i = 0; i < order->count; ++i) if (order->ids[i] == id) { visible = true; break; }
-        lv_obj_t * handle = ui_order_drag_handles[id];
-        if (visible) lv_obj_clear_state(handle, LV_STATE_DISABLED);
-        else lv_obj_add_state(handle, LV_STATE_DISABLED);
         if (visible) lv_obj_add_state(ui_order_visible_buttons[id], LV_STATE_CHECKED);
         else lv_obj_clear_state(ui_order_visible_buttons[id], LV_STATE_CHECKED);
+        if (ui_order_kind == UI_ORDER_HOME && id == UI_HOME_SETTINGS)
+            lv_obj_add_state(ui_order_visible_buttons[id], LV_STATE_DISABLED);
     }
 }
 static lv_obj_t * build_ui_order_screen(void) {
-    ui_order_screen = build_subsonic_list_screen(TR("Quick Drawer"), &ui_order_title, &ui_order_list);
+    ui_order_screen = build_subsonic_list_screen(TR(ui_order_kind == UI_ORDER_HOME ? "Home layout" : "Quick Drawer"), &ui_order_title, &ui_order_list);
     ui_order_drag_state.list = ui_order_list;
     ui_order_drag_state.rows = ui_order_rows;
     ui_order_drag_state.row_capacity = UI_ORDER_MAX;
@@ -194,49 +218,34 @@ static lv_obj_t * build_ui_order_screen(void) {
     ui_order_drag_state.commit = ui_order_drag_commit_drawer;
     ui_order_drag_state.restore = ui_order_drag_restore_drawer;
     memset(ui_order_rows, 0, sizeof(ui_order_rows));
-    memset(ui_order_drag_handles, 0, sizeof(ui_order_drag_handles));
     memset(ui_order_visible_buttons, 0, sizeof(ui_order_visible_buttons));
-    if (ui_order_kind == UI_ORDER_DRAWER) add_quick_drawer_toggles(ui_order_list);
+    ui_order_gap = NULL;
+    if (ui_order_fixed_rows()) {
+        if (ui_order_kind == UI_ORDER_DRAWER) add_quick_drawer_toggles(ui_order_list);
+        else add_home_style_toggle(ui_order_list);
+        ui_order_gap = lv_obj_create(ui_order_list);
+        lv_obj_remove_style_all(ui_order_gap);
+        lv_obj_set_size(ui_order_gap, LIST_ROW_WIDTH, BOARD_SCALE_PX(14));
+        lv_obj_remove_flag(ui_order_gap, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+    }
     for (int id = 0; id < UI_ORDER_MAX; ++id) {
         /* Labels are set in populate; spare rows stay hidden. */
         lv_obj_t * row = add_pill_row_base(ui_order_list, "");
         ui_order_rows[id] = row;
-        lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
+        /* Hold anywhere on the row to pick it up (gui_list_reorder.c). */
+        lv_obj_remove_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_style(row, &list_row_pressed_style, LV_STATE_USER_1);
-        int32_t handle_px = BOARD_SCALE_PX(72);
-        if (handle_px < 48) handle_px = 48;
+        lv_obj_add_event_cb(row, ui_order_drag_row_cb, LV_EVENT_ALL, (void *)(intptr_t)id);
         int32_t switch_width = BOARD_SCALE_PX(50);
-        int32_t text_width = LIST_ROW_WIDTH - handle_px - switch_width - GUI_TEXT_INSET - BOARD_SCALE_PX(20);
+        int32_t text_width = LIST_ROW_WIDTH - switch_width - GUI_TEXT_INSET - BOARD_SCALE_PX(20);
         lv_obj_t * text = lv_obj_get_child(row, 0);
         lv_obj_set_width(text, text_width);
         lv_label_set_long_mode(text, LV_LABEL_LONG_WRAP);
         lv_obj_remove_flag(text, LV_OBJ_FLAG_USER_3);
         lv_obj_set_height(text, LV_SIZE_CONTENT);
         lv_obj_set_style_pad_top(text, 0, 0);
-        lv_obj_align(text, LV_ALIGN_LEFT_MID, GUI_TEXT_INSET + handle_px, 0);
-
-        lv_obj_t * handle = lv_button_create(row);
-        ui_order_drag_handles[id] = handle;
-        lv_obj_set_size(handle, handle_px, ui_list_row_height());
-        lv_obj_align(handle, LV_ALIGN_LEFT_MID, 0, 0);
-        lv_obj_add_flag(handle, LV_OBJ_FLAG_PRESS_LOCK);
-        lv_obj_remove_flag(handle, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_add_style(handle, &list_row_pressed_style, LV_STATE_PRESSED);
-        lv_obj_add_style(handle, &list_row_pressed_style, LV_STATE_USER_1);
-        lv_obj_set_style_radius(handle, BOARD_SCALE_PX(8), 0);
-        lv_obj_set_style_bg_opa(handle, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(handle, 0, 0);
-        lv_obj_set_style_shadow_width(handle, 0, 0);
-        lv_obj_set_style_opa(handle, LV_OPA_30, LV_STATE_DISABLED);
-        lv_obj_set_style_pad_all(handle, 0, 0);
-        lv_obj_t * grip = lv_image_create(handle);
-        lv_obj_set_size(grip, BOARD_SCALE_PX(32), BOARD_SCALE_PX(32));
-        set_reorder_handle_icon(grip);
-        lv_image_set_inner_align(grip, LV_IMAGE_ALIGN_CONTAIN);
-        lv_obj_center(grip);
-        lv_obj_remove_flag(grip, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(handle, ui_order_drag_handle_cb, LV_EVENT_ALL, (void *)(intptr_t)id);
-        register_swipe_dead_zone(handle);
+        lv_obj_align(text, LV_ALIGN_LEFT_MID, GUI_TEXT_INSET, 0);
 
         lv_obj_t * visible_switch = lv_switch_create(row);
         ui_order_visible_buttons[id] = visible_switch;
@@ -259,6 +268,10 @@ static void ui_order_open_kind(ui_order_kind_t kind, const char * title) {
     if (ui_order_title) lv_label_set_text(ui_order_title, TR(title));
     if (ui_order_list) populate_ui_order_screen();
     nav_push(ui_order_screen);
+}
+void gui_shell_settings_home_layout_row_cb(lv_event_t * e) {
+    if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
+    ui_order_open_kind(UI_ORDER_HOME, "Home layout");
 }
 void gui_shell_settings_music_order_row_cb(lv_event_t * e) {
     if (lv_event_get_code(e) != LV_EVENT_CLICKED) return;
@@ -498,14 +511,12 @@ void gui_shell_settings_topbar_row_cb(lv_event_t * e) {
 
 void gui_shell_settings_teardown_order(void) {
     gui_list_reorder_finish(&ui_order_drag_state, false);
-    for (int id = 0; id < UI_ORDER_MAX; ++id)
-        if (ui_order_drag_handles[id]) unregister_swipe_dead_zone(ui_order_drag_handles[id]);
     if (ui_order_screen) { lv_obj_delete(ui_order_screen); ui_order_screen = NULL; }
     ui_order_list = NULL;
     ui_order_title = NULL;
     memset(ui_order_rows, 0, sizeof(ui_order_rows));
-    memset(ui_order_drag_handles, 0, sizeof(ui_order_drag_handles));
     memset(ui_order_visible_buttons, 0, sizeof(ui_order_visible_buttons));
+    ui_order_gap = NULL;
     memset(&ui_order_drag_state, 0, sizeof(ui_order_drag_state));
     ui_order_drag_state.drag_id = -1;
 }

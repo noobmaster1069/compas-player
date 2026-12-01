@@ -838,6 +838,13 @@ bool settings_load(player_settings_t * out) {
         } else if (strcmp(key, "quick_drawer_order") == 0) {
             if (strlen(value) < sizeof(out->ui_customization.drawer_order_text))
                 strcpy(out->ui_customization.drawer_order_text, value);
+        } else if (strcmp(key, "home_order") == 0) {
+            if (strlen(value) < sizeof(out->ui_customization.home_order_text))
+                strcpy(out->ui_customization.home_order_text, value);
+        } else if (strcmp(key, "home_style") == 0) {
+            int style = atoi(value);
+            out->ui_customization.home_style = style >= UI_HOME_STYLE_AUTO && style <= UI_HOME_STYLE_LIST
+                ? (uint8_t) style : UI_HOME_STYLE_AUTO;
         } else if (strcmp(key, "music_order") == 0) {
             /* Raw keys: plugin entries are resolved later, unknown keys are kept. */
             if (strlen(value) < sizeof(out->ui_customization.music_order_text))
@@ -1035,6 +1042,10 @@ static bool settings_write_file(const player_settings_t * settings) {
     fprintf(f, "music_order=%s\n", settings->ui_customization.music_order_text);
     if (strcmp(settings->ui_customization.drawer_order_text, ui_defaults.drawer_order_text) != 0)
         fprintf(f, "quick_drawer_order=%s\n", settings->ui_customization.drawer_order_text);
+    if (strcmp(settings->ui_customization.home_order_text, ui_defaults.home_order_text) != 0)
+        fprintf(f, "home_order=%s\n", settings->ui_customization.home_order_text);
+    if (settings->ui_customization.home_style != UI_HOME_STYLE_AUTO)
+        fprintf(f, "home_style=%d\n", settings->ui_customization.home_style);
     fprintf(f, "car_mode_volume_percent=%d\n", settings->car_mode_volume_percent);
     int keyboard_layout = normalize_keyboard_layout(settings->keyboard_layout);
     fprintf(f, "keyboard_layout=%d\n", keyboard_layout);

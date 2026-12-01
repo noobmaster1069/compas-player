@@ -1,3 +1,4 @@
+#include "../../core/themes/ui_customization.h"
 #include "gui_home.h"
 #include "home_background.h"
 #include "home_layout.h"
@@ -133,11 +134,43 @@ static const home_tile_override_t * find_home_tile_override(const char * key) {
  * manager_init() before rebuilding any screen), so a plugin tile referenced
  * by an earlier-loading theme is reliably resolvable by the time Home is
  * actually built. */
+/* The order saved from Settings > Display > Appearance > Home Layout, used
+ * only while no plugin or theme has called set_home_layout(). Settings can
+ * never be hidden, so it is appended if the saved order somehow lacks it.
+ * Fills `keys` and sets *list_mode: the icon grid cannot hold more than 6
+ * tiles, so a longer order is always drawn as a list. */
+static int saved_home_keys(const char * keys[HOME_LAYOUT_MAX_TILES], bool * list_mode) {
+    ui_customization_t c = ui_customization_effective();
+    int n = 0;
+    bool has_settings = false;
+    for (int i = 0; i < c.home.count && n < HOME_LAYOUT_MAX_TILES; i++) {
+        const char * key = ui_order_key(UI_ORDER_HOME, c.home.ids[i]);
+        if (!key) continue;
+        if (c.home.ids[i] == UI_HOME_SETTINGS) has_settings = true;
+        keys[n++] = key;
+    }
+    if (!has_settings) {
+        if (n >= HOME_LAYOUT_MAX_TILES) n = HOME_LAYOUT_MAX_TILES - 1;
+        keys[n++] = home_layout_tile_keys[UI_HOME_SETTINGS];
+    }
+    *list_mode = c.home_style == UI_HOME_STYLE_LIST || n > HOME_LAYOUT_DEFAULT_TILE_COUNT;
+    return n;
+}
+
+static bool home_native_list_mode;
+
 static int resolve_home_tiles(resolved_home_tile_t * out, const home_native_tile_t * native_tiles) {
+    const char * saved_keys[HOME_LAYOUT_MAX_TILES];
+    int saved_count = 0;
+    home_native_list_mode = false;
+    if (!home_layout_config.configured) saved_count = saved_home_keys(saved_keys, &home_native_list_mode);
     int n = home_layout_config.order_count > 0 ? home_layout_config.order_count : HOME_LAYOUT_DEFAULT_TILE_COUNT;
+    if (saved_count > 0) n = saved_count;
     int count = 0;
     for (int i = 0; i < n; i++) {
-        const char * key = home_layout_config.order_count > 0 ? home_layout_config.order[i] : home_layout_tile_keys[i];
+        const char * key = saved_count > 0 ? saved_keys[i]
+                         : home_layout_config.order_count > 0 ? home_layout_config.order[i]
+                                                              : home_layout_tile_keys[i];
 
         int native_idx = -1;
         for (int k = 0; k < HOME_LAYOUT_TILE_COUNT; k++) {
@@ -245,12 +278,12 @@ lv_obj_t * gui_home_build_screen(lv_event_cb_t settings_cb, lv_event_cb_t stream
      * THIS boot's plugin-load time (or the most recent plugin.refresh_
      * theme()/reload_ui()), never a live mid-session change outside that. */
 #if defined(BOARD_TEMPOTEC_V1)
-    bool home_list = home_layout_config.configured && home_layout_config.list_mode;
+    bool home_list = home_layout_config.configured ? home_layout_config.list_mode : home_native_list_mode;
     /* An explicit plugin list request is honored; the native V1 default is
      * the same six-tile Home grid used on the wider boards. */
     if (home_list) {
 #else
-    if (home_layout_config.configured && home_layout_config.list_mode) {
+    if (home_layout_config.configured ? home_layout_config.list_mode : home_native_list_mode) {
 #endif
         static icon_grid_item_t items[HOME_LAYOUT_MAX_TILES];
         lv_display_t * display = lv_display_get_default();

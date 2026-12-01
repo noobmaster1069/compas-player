@@ -6,14 +6,18 @@
 
 /* Native ids come first in each namespace; plugin entries follow. */
 enum { UI_ORDER_MAX = 20, UI_MUSIC_COUNT = 8, UI_MUSIC_COVER_FLOW = 7, UI_MUSIC_TOOLBAR_COUNT = 3,
-       UI_DRAWER_COUNT = 13, UI_DRAWER_MAX_TILES = UI_ORDER_MAX, UI_ORDER_KEY_MAX = 80, UI_ORDER_UNLOADED_MAX = 16,
+       UI_DRAWER_COUNT = 13, UI_HOME_COUNT = 7, UI_HOME_DEFAULT_COUNT = 6, UI_HOME_MAX_TILES = 12,
+       UI_HOME_SETTINGS = 4, /* the Settings tile can never be hidden */ UI_DRAWER_MAX_TILES = UI_ORDER_MAX, UI_ORDER_KEY_MAX = 80, UI_ORDER_UNLOADED_MAX = 16,
        /* Every loaded entry plus the remembered unloaded ones, each a full
         * key with its "!" and separator. */
        UI_ORDER_TEXT_MAX = (UI_ORDER_MAX + UI_ORDER_UNLOADED_MAX) * (UI_ORDER_KEY_MAX + 2) };
 /* The optional cover flow module (src/ui/widgets/cover_flow): NULL when it is not built. */
 extern void cover_flow_open_albums(void) __attribute__((weak));
 
-typedef enum { UI_ORDER_MUSIC, UI_ORDER_MUSIC_TOOLBAR, UI_ORDER_DRAWER } ui_order_kind_t;
+typedef enum { UI_ORDER_MUSIC, UI_ORDER_MUSIC_TOOLBAR, UI_ORDER_DRAWER, UI_ORDER_HOME } ui_order_kind_t;
+/* How Home draws its tiles when no plugin or theme has configured it. */
+/* AUTO is the icon grid, or a list once there are more tiles than the grid holds. */
+typedef enum { UI_HOME_STYLE_AUTO, UI_HOME_STYLE_LIST } ui_home_style_t;
 typedef struct { uint8_t count; uint8_t ids[UI_ORDER_MAX]; } ui_item_order_t;
 
 /* Stable IDs in each order's own namespace. Omitted IDs are hidden. */
@@ -27,6 +31,12 @@ typedef struct {
     ui_item_order_t drawer;
     bool drawer_enabled;
     bool drawer_eq_visible;
+    /* Saved Home tile order as keys (omitted = hidden, same as Music); the
+     * resolved id list is only filled in by ui_customization_effective().
+     * A plugin or theme calling set_home_layout() still overrides both. */
+    char home_order_text[UI_ORDER_TEXT_MAX];
+    ui_item_order_t home;
+    uint8_t home_style; /* ui_home_style_t */
 } ui_customization_t;
 
 /* Plugin declarations override native Music defaults and saved Drawer
