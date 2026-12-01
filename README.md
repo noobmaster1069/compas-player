@@ -2,6 +2,27 @@
 
 **Modular by philosophy, keep it simple.**
 
+**noobmaster1069 - Stop! don't download this I'm still trying to figure out what I'm doing and can't make this private.**
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 CompásOS replaces the stock firmware on supported HibyOS devices. Keep it simple for everyday listening, or add the features and appearance you want through plugins, themes and Now Playing layouts.
 
 [Website](https://compasplayer.org) · [User guide](https://compasplayer.org/guide.html) · [Plugins](https://github.com/Starnished66/compas-plugins) · [Developer guides](https://compasplayer.org/developers.html) · [Downloads](https://github.com/Starnished66/compas-player/releases/latest) · [License](LICENSE)
